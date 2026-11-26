@@ -20,16 +20,21 @@ const CELL = {
 
 type Run = Engine
 
-const engine = (on: On, drawn = true, changelog?: { told?: string }) => {
+/** A stand-in engine. `kv` is $.store, shared by every session, seeded as a test needs. */
+const engine = (on: On, drawn = true, changelog?: { told?: string }, kv = new Map<string, unknown>()) => {
   on('command.register', () => ({ value: { command: 'clawd' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  if (changelog) withChangelog(on, changelog.told)
-  else {
-    on('store.get', () => ({ value: undefined }))
-    on('env.get', () => ({ value: undefined }))
-  }
-  on('store.set', () => ({ value: undefined }))
+  if (changelog) {
+    if (changelog.told) kv.set('tipsVersion', changelog.told)
+    withChangelog(on)
+  } else on('env.get', () => ({ value: undefined }))
+  on('store.get', (_, e) => ({ value: kv.get(e.key) as never }))
+  on('store.set', (_, e) => {
+    kv.set(e.key, e.value)
+    return { value: undefined }
+  })
   on('session.identity', () => ({ value: { kind: 'none', isVerified: false } }))
+  on('session.id', () => ({ value: 'this-session' }))
   on('theme.set', () =>
     drawn
       ? { value: { isDrawn: true as const, requestId: 'backdrop' } }
@@ -133,11 +138,33 @@ const CHANGELOG = [
 ].join('\n')
 
 // A home folder whose cached changelog has version 9.9.9.
-const withChangelog = (on: On, told?: string) => {
+const withChangelog = (on: On) => {
   on('env.get', (_, e) => ({ value: e.name === 'USERPROFILE' ? 'C:/home' : undefined }))
   on('fs.read', (_, e) => (e.path.endsWith('changelog.md') ? { value: CHANGELOG } : { deny: 'no file' }))
-  on('store.get', (_, e) => ({ value: e.key === 'tipsVersion' ? told : undefined }))
 }
+
+test('Clawd notices when he turns up in a different session', async ($, on) => {
+  const kv = new Map<string, unknown>([['here', 'some-other-session']])
+  engine(on, true, undefined, kv)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect((await yardProps($))?.visitN).toBe(0)
+  const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
+  await ui.post({ here: true })
+  await ui.post({ here: true })
+  await ui.unmount()
+  // Once for the move; the same session again is no news.
+  expect((await yardProps($))?.visitN).toBe(1)
+  expect(kv.get('here')).not.toBe('some-other-session')
+})
+
+test('a first-ever session is not a move', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await $.ui.mount({ ...CELL, surface: 'desktop' })
+  await ui.post({ here: true })
+  await ui.unmount()
+  expect((await yardProps($))?.visitN).toBe(0)
+})
 
 test('changelog lines become tips; admin and gateway lines are left out', () => {
   const [newest, older] = releasesOf(CHANGELOG)

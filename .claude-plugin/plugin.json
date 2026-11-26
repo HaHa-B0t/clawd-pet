@@ -1,6 +1,6 @@
 {
   "name": "clawd-pet",
-  "version": "0.3.0",
-  "description": "Clawd lives above your prompt: walks, hops onto messages, digs, naps, borrows a letter, greets you by name, dresses for the theme's weather, and has friends over to sword fight, jam, sing karaoke and play. Shares Claude Code tips and what is new in each update. Click, drag or pet him. /clawd help",
+  "version": "0.3.1",
+  "description": "Clawd lives above your prompt: walks, hops onto messages, digs, naps, borrows a letter, greets you by name, dresses for the theme's weather, and has friends over to sword fight, jam, sing karaoke and play. Shares Claude Code tips and what is new in each update, and notices when you switch sessions. Click, drag or pet him. /clawd help",
   "types": "./types/index.d.ts"
 }

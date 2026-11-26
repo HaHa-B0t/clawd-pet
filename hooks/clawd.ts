@@ -32,6 +32,8 @@ export type Props = {
   tipsOn: boolean
   /** A new Claude Code version to announce, or ''. */
   news: string
+  /** Counts the times he turned up in a different session than last time. */
+  visitN: number
 }
 
 type Face = 'normal' | 'happy' | 'closed' | 'angry' | 'dizzy' | 'o'
@@ -127,7 +129,7 @@ type Sim = {
   bug: { x: number; y: number; t: number } | null
   grab: { ox: number; oy: number; sx: number; sy: number; moved: boolean } | null
   pet: { n: number; lastX: number; lastDir: number; t: number }
-  seen: { letterN: number; weatherN: number; eventN: number; cmdN: number; tipN: number }
+  seen: { letterN: number; weatherN: number; eventN: number; cmdN: number; tipN: number; visitN: number }
   /** Asked the hooks module for a tip at this tick (0: not waiting). */
   askedTip: number
   nextFriend: number
@@ -184,6 +186,15 @@ const CHATTER = [
 const LATE = ["It's late, {name}. Bed soon?", '*yawns* Still coding, {name}?'] as const
 const MORNING = ['Coffee first, then code.', 'Fresh day, fresh bugs!'] as const
 const ON_SUBMIT = ['Ooh, a new task!', 'On it, boss!', "Let's gooo!", '*watches Claude work*'] as const
+const ELSEWHERE = [
+  'Oooooo, different session! :O',
+  'Whoa! Where are we? Different session! :O',
+  "Ooh, a new session! What's going on over here?",
+  'Wheee, teleported! Hi again, {name}!',
+  'Oooh, I remember this one!',
+  'New session, who dis? :O',
+] as const
+
 const ON_DONE = ['Done! Nice one.', 'Ship it!', 'Ta-da!', 'Another one done, {name}!'] as const
 const ON_CLICK = ['hehe!', 'That tickles!', 'Hi {name}!', 'Boop!', '*happy pinches*'] as const
 const ON_PET = ['Hehe, pets!', '*happy clicking noises*', 'More pets please.'] as const
@@ -1239,7 +1250,7 @@ const newSim = (): Sim => ({
   bug: null,
   grab: null,
   pet: { n: 0, lastX: 0, lastDir: 0, t: 0 },
-  seen: { letterN: 0, weatherN: 0, eventN: 0, cmdN: 0, tipN: 0 },
+  seen: { letterN: 0, weatherN: 0, eventN: 0, cmdN: 0, tipN: 0, visitN: 0 },
   askedTip: 0,
   nextFriend: 0,
   nextChat: 0,
@@ -1309,6 +1320,22 @@ const react = (sim: Sim, p: Props, s: Surf) => {
     }
   }
   if (p.letterN !== sim.seen.letterN) sim.seen.letterN = p.letterN
+  // Moved to another session: surprised, then a good look around.
+  if (p.visitN !== sim.seen.visitN) {
+    sim.seen.visitN = p.visitN
+    if (!sim.scene && !c.held) {
+      if (sim.act === 'nap') goIdle(sim)
+      // After a greeting, not over it. Now and then just a startled look, no words.
+      if (chance(0.75)) queue(c, fill(pick(ELSEWHERE), p))
+      feel(c, 'o', 24)
+      arms(c, 'up', 10)
+      if (!c.air && idleish(sim)) {
+        hop(c, -1.1, 0)
+        sim.act = 'hop'
+      }
+      c.look = chance(0.5) ? -1 : 1
+    }
+  }
   // A tip (asked for in his chatter, or by /clawd tip): said line by line, after what he's saying now.
   // In the middle of a game it waits till the friend goes home.
   if (p.tipN !== sim.seen.tipN && !sim.scene && !c.held) {
@@ -1408,7 +1435,7 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
     c.x = xs.length ? pick(xs) : 0
     c.y = floorY(s)
     sim.ready = true
-    sim.seen = { letterN: p.letterN, weatherN: p.weatherN, eventN: p.eventN, cmdN: p.cmdAge < 10000 ? p.cmdN - 1 : p.cmdN, tipN: p.tipN }
+    sim.seen = { letterN: p.letterN, weatherN: p.weatherN, eventN: p.eventN, cmdN: p.cmdAge < 10000 ? p.cmdN - 1 : p.cmdN, tipN: p.tipN, visitN: p.visitN }
     sim.nextFriend = sim.tick + rint(1200, 3600)
     sim.nextChat = sim.tick + rint(1200, 2400)
     goIdle(sim, 10, 20)
@@ -1418,6 +1445,8 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
       queue(c, FORECAST[p.weather])
       s.post({ greeted: true })
     }
+    // Tell the hooks module he's here, so he notices when he's been moved to another session.
+    s.post({ here: true })
     // A Claude Code update he hasn't told you about: announce it, then share what's new.
     if (p.news) {
       queue(c, `Claude Code ${p.news} is out, ${nameOf(p)}! Here's something new:`)

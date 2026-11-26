@@ -42,6 +42,8 @@ declare module 'claude-code' {
       greeted: boolean
       tip: Shaped<Tip>
       news: Shaped<News>
+      /** Counts the times he noticed he's in a different session than last time. */
+      visit: number
     }
   }
 }

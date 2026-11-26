@@ -8,6 +8,7 @@ Clawd, the Claude Code mascot, lives in a small strip just above your prompt and
 - Greets you by first name (from your Claude account) and by time of day, once per session.
 - Dresses for the weather of your theme: a beanie and snowflakes for snowy themes, a nightcap for night, sunglasses for sand and ember, goggles for water. Works with any theme, including theme-shuffle.
 - Cheers when Claude finishes a reply and perks up when you send one.
+- Notices when you switch sessions: "Oooooo, different session! :O"
 - Has friends over every so often to sword fight, jam on guitar, sing karaoke (original lyrics), play tag or catch, dance or play leapfrog.
 - Click him for hearts, drag him around, or move the pointer back and forth over him to pet him.
 - Shares Claude Code tips now and then. When Claude Code updates, he announces the new version once and shares what it added, read from the changelog Claude Code keeps on your computer (`~/.claude/cache/changelog.md`). No model calls, so tips use none of your usage.

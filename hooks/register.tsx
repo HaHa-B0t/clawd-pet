@@ -24,6 +24,21 @@ const tip = atom({ plugin: 'clawd-pet', key: 'tip' } as const, { lines: [], n: 0
 // A Claude Code version he hasn't announced yet.
 const news = atom({ plugin: 'clawd-pet', key: 'news' } as const, { version: '', said: true } as News, { shape: 'news-1' })
 
+// Times he found himself in a different session than the last one he was in.
+const visit = atom({ plugin: 'clawd-pet', key: 'visit' } as const, 0)
+
+/**
+ * Notes that Clawd is here, in this session. Every session shares $.store, so if
+ * the last session he was seen in is another one, he's been moved: he says so.
+ */
+const arrive = async ($: EngineInterface) => {
+  const here = await $.session.id()
+  const last = await $.store.get('here').catch(() => undefined)
+  if (last === here) return
+  await $.store.set('here', here)
+  if (typeof last === 'string' && last) await update($, visit, v => v + 1)
+}
+
 // Tips still to share this session: the new version's first, then the rest shuffled.
 let deck: string[] = []
 let pool: string[] = [...EVERGREEN]
@@ -241,7 +256,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     if (!e.command && !e.isMeta) {
       const ch = pickLetter(e.text)
-      await Promise.all([ch ? update($, letter, v => ({ ch, n: v.n + 1 })) : undefined, ping($, 'submit')]).catch(() => undefined)
+      await Promise.all([ch ? update($, letter, v => ({ ch, n: v.n + 1 })) : undefined, ping($, 'submit'), arrive($)]).catch(() => undefined)
     }
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -279,7 +294,11 @@ export const register: Register = on => {
   // The yard asks for a letter when Clawd goes to borrow one: from what's
   // typed in the prompt right now, else from the last prompt sent. Read only.
   on('ui.message', async ($, e, next) => {
-    const data = e.data as { want?: unknown; greeted?: unknown; newsSaid?: unknown } | null
+    const data = e.data as { want?: unknown; greeted?: unknown; newsSaid?: unknown; here?: unknown } | null
+    if (data && typeof data === 'object' && data.here === true) {
+      await arrive($).catch(() => undefined)
+      return next(e)
+    }
     if (data && typeof data === 'object' && data.greeted === true) {
       await update($, greeted, () => true).catch(() => undefined)
       return next(e)
@@ -314,7 +333,7 @@ export const register: Register = on => {
     const cols = Math.min(240, e.props.floatColumns)
     if (current === 'off' || rows < 6 || cols < 24) return next(e)
 
-    const [l, who, w, ev, order, g, t, nw, on_] = await Promise.all([
+    const [l, who, w, ev, order, g, t, nw, on_, vis] = await Promise.all([
       read($, letter),
       read($, name),
       read($, weather),
@@ -324,6 +343,7 @@ export const register: Register = on => {
       read($, tip),
       read($, news),
       tipsOn($),
+      read($, visit),
     ])
     const now = new Date()
     const props: Props = {
@@ -344,6 +364,7 @@ export const register: Register = on => {
       tipN: t.n,
       tipsOn: on_,
       news: nw.said ? '' : nw.version,
+      visitN: vis,
       tz: now.getTimezoneOffset(),
       hour: now.getHours(),
     }
