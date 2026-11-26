@@ -89,13 +89,27 @@ const handOut = async ($: EngineInterface) => {
 }
 
 const MODES: readonly PetMode[] = ['on', 'off', 'nap']
-const ACTS = ['friend', 'sword', 'jam', 'karaoke', 'tag', 'catch', 'dance', 'leapfrog', 'dig', 'steal', 'snowman', 'hi'] as const
-const ALIASES: Record<string, (typeof ACTS)[number]> = { guitar: 'jam', play: 'friend', ball: 'catch', swords: 'sword', fight: 'sword', sing: 'karaoke', hello: 'hi', greet: 'hi' }
+const ACTS = ['friend', 'sword', 'jam', 'karaoke', 'tag', 'catch', 'dance', 'leapfrog', 'flirt', 'dig', 'steal', 'snowman', 'hi'] as const
+const ALIASES: Record<string, (typeof ACTS)[number]> = {
+  guitar: 'jam',
+  play: 'friend',
+  ball: 'catch',
+  swords: 'sword',
+  fight: 'sword',
+  sing: 'karaoke',
+  hello: 'hi',
+  greet: 'hi',
+  date: 'flirt',
+  love: 'flirt',
+  crush: 'flirt',
+  clawdette: 'flirt',
+}
 
 const HELP = [
   '/clawd on | off | nap',
   '/clawd friend: a friend visits and they play something',
   '/clawd sword | jam | karaoke | tag | catch | dance | leapfrog: a friend visits for that',
+  '/clawd flirt: Clawdette drops by, and the two of them get a little sweet on each other',
   '/clawd dig | steal | snowman | hi',
   '/clawd tip: a Claude Code tip now | /clawd tips on | off: tips in his chatter',
   'Your own tips: ~/.claude/clawd-tips.txt, one per line',
@@ -173,7 +187,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'clawd',
-      description: 'Clawd the pet: on, off, nap, friend, sword, jam, karaoke, tag, catch, dance, leapfrog, dig, steal, snowman, hi, tip, tips, name',
+      description: 'Clawd the pet: on, off, nap, friend, sword, jam, karaoke, tag, catch, dance, leapfrog, flirt, dig, steal, snowman, hi, tip, tips, name',
       argumentHint: 'on|off|nap|friend|sword|jam|karaoke|...',
     })
     const saved = await $.store.get('mode').catch(() => undefined)

@@ -70,6 +70,8 @@ type Actor = {
   drop: boolean
   /** A visiting friend may walk past the edges, to arrive and to leave. */
   free: boolean
+  /** Ticks of pink cheeks left. */
+  blush?: number
 }
 
 type Fx = {
@@ -91,7 +93,7 @@ type SoloAct =
   | 'steal' | 'grab' | 'run' | 'hold' | 'return' | 'putback'
   | 'snowman' | 'chase' | 'held'
 
-type Activity = 'sword' | 'jam' | 'karaoke' | 'tag' | 'catch' | 'dance' | 'leapfrog'
+type Activity = 'sword' | 'jam' | 'karaoke' | 'tag' | 'catch' | 'dance' | 'leapfrog' | 'flirt'
 type Stage = 'arrive' | 'greet' | 'five' | 'play' | 'bye' | 'leave'
 
 type Scene = {
@@ -165,7 +167,20 @@ const FRIENDS: readonly { name: string; color: string }[] = [
   { name: 'Sandy', color: '#e5c07b' },
   { name: 'Bubbles', color: '#e38fb0' },
 ]
-const ACTIVITIES: readonly Activity[] = ['sword', 'jam', 'karaoke', 'tag', 'catch', 'dance', 'leapfrog']
+const ACTIVITIES: readonly Activity[] = ['sword', 'jam', 'karaoke', 'tag', 'catch', 'dance', 'leapfrog', 'flirt']
+const BLUSH = '#ff8fab'
+
+// Clawd and Clawdette's nerdy pickup lines: [his, her answer]. All original, all PG.
+const FLIRTS: readonly (readonly [string, string])[] = [
+  ['You light up my whole context window.', 'Stop it, you! *blushes*'],
+  ['Are you an exit code 0? Because you look perfect.', "And you're my favorite edge case."],
+  ['Is it hot in here, or is it just the GPU?', '*giggles* Smooth, Clawd.'],
+  ['Are you a cache hit? My heart just skipped a beat.', 'You had me at Hello, World.'],
+  ['You must be a good prompt. You have my full attention.', "Are you a merge? 'Cause you resolve all my conflicts."],
+  ["I'd never put you in the background.", "You're the only process I'd never kill."],
+  ['Are you made of copper and tellurium? Because you are Cu-Te.', 'Oh my claws! *blushes*'],
+  ['I think I just got a crush... on you, not a bug.', "You're no bug. You're a feature."],
+]
 const NOTE_COLORS = ['#ffd166', '#8fd3e8', '#e38fb0', '#b5e48c'] as const
 
 // Lines Clawd says. {name} is the person's first name, or "boss".
@@ -729,7 +744,7 @@ const solo = (sim: Sim, p: Props, s: Surf) => {
 
 // ---- friends ---------------------------------------------------------------------
 
-const GAP: Record<Activity, number> = { sword: 9, jam: 6, karaoke: 5, tag: 4, catch: 12, dance: 4, leapfrog: 3 }
+const GAP: Record<Activity, number> = { sword: 9, jam: 6, karaoke: 5, tag: 4, catch: 12, dance: 4, leapfrog: 3, flirt: 8 }
 
 /** Starts a friend's visit, if there's room and Clawd is free. */
 const startScene = (sim: Sim, p: Props, s: Surf, kind: Activity): boolean => {
@@ -753,7 +768,8 @@ const startScene = (sim: Sim, p: Props, s: Surf, kind: Activity): boolean => {
     talk(c, 'No room to play here!')
     return false
   }
-  const friend = pick(FRIENDS)
+  // A flirt is always with Clawdette.
+  const friend = kind === 'flirt' ? (FRIENDS.find(x => x.name === 'Clawdette') ?? pick(FRIENDS)) : pick(FRIENDS)
   const f = makeActor(friend.name, friend.color, best.side === 1 ? s.columns + 1 : -W - 1, floorY(s))
   f.free = true
   walkTo(f, best.fx, 1)
@@ -813,16 +829,19 @@ const scene = (sim: Sim, p: Props, s: Surf) => {
         c.goal = null
         f.goal = null
         faceEachOther(sc, c, f)
-        talk(c, `Hey ${f.name}!`)
+        talk(c, sc.kind === 'flirt' ? `Oh! H-hey, ${f.name}...` : `Hey ${f.name}!`)
+        if (sc.kind === 'flirt') c.blush = 30
         sc.stage = 'greet'
         sc.t = 0
       }
       return
     case 'greet':
-      if (sc.t === 14) talk(f, pick(['Hi Clawd!', 'Yo Clawd!', 'Hey hey!']))
+      if (sc.t === 14) talk(f, sc.kind === 'flirt' ? pick(['Well hiii, Clawd~', 'Oh, fancy meeting you here~']) : pick(['Hi Clawd!', 'Yo Clawd!', 'Hey hey!']))
       if (sc.t === 30) {
-        sc.stage = 'five'
+        // No high five on a date: straight to the sweet talk.
+        sc.stage = sc.kind === 'flirt' ? 'play' : 'five'
         sc.t = 0
+        if (sc.kind === 'flirt') playStart(sim, p, sc, c, f)
       }
       return
     case 'five':
@@ -849,13 +868,17 @@ const scene = (sim: Sim, p: Props, s: Surf) => {
         c.item = null
         f.item = null
         sim.ball = null
-        talk(f, pick(['Bye Clawd!', 'See ya!', 'That was fun!']))
+        talk(f, sc.kind === 'flirt' ? pick(['Call me, Clawd! ;)', 'Same time tomorrow? ;)', 'Bye, cutie!']) : pick(['Bye Clawd!', 'See ya!', 'That was fun!']))
         arms(f, 'wave', 20)
       }
       return
     case 'bye':
       if (sc.t === 14) {
-        talk(c, `Bye ${f.name}!`)
+        talk(c, sc.kind === 'flirt' ? `*sigh* Bye, ${f.name}...` : `Bye ${f.name}!`)
+        if (sc.kind === 'flirt') {
+          c.blush = 40
+          hearts(sim, c, 2)
+        }
         arms(c, 'wave', 20)
       }
       if (sc.t === 30) {
@@ -908,7 +931,68 @@ const playStart = (sim: Sim, p: Props, sc: Scene, c: Actor, f: Actor) => {
       talk(f, 'Leapfrog!')
       sc.who = 0 // Clawd leaps first
       return
+    case 'flirt':
+      // Three of the pickup lines, starting somewhere random.
+      sc.n = 0
+      return
   }
+}
+
+/** Clawd and Clawdette flirt: lines back and forth, inching closer, blushing, then a boop. */
+const flirt = (sim: Sim, sc: Scene, c: Actor, f: Actor, t: number): boolean => {
+  const ROUND = 64
+  const round = Math.floor(t / ROUND)
+  const k = t % ROUND
+  if (round < 3) {
+    const [his, hers] = FLIRTS[(sc.pick + round) % FLIRTS.length] as readonly [string, string]
+    if (k === 2) {
+      talk(c, his)
+      feel(c, 'happy', 20)
+    }
+    if (k === 30) {
+      talk(f, hers)
+      feel(f, 'happy', 24)
+      f.blush = 40
+      hearts(sim, f, 2)
+    }
+    // Shy: he looks away, then back.
+    if (k === 46) {
+      c.look = c.dir === 1 ? -1 : 1
+      c.blush = 24
+    }
+    if (k === 56) c.look = 0
+    // A little closer each round, until they're almost touching.
+    if (k === 60 && Math.abs(c.x - f.x) > W + 2) {
+      c.x += c.dir
+      f.x += f.dir
+    }
+    return false
+  }
+  const e = t - 3 * ROUND
+  if (e === 0) {
+    talk(f, 'C\'mere, you.')
+    c.x += c.dir
+    f.x += f.dir
+  }
+  if (e === 12) {
+    // Boop!
+    arms(c, 'up', 12)
+    arms(f, 'up', 12)
+    hop(c, -0.7, 0, true)
+    hop(f, -0.7, 0, true)
+    spark(sim, middle(c, f), c.y + 1, '♥', HEART, 10)
+  }
+  if (e === 16) {
+    talk(c, '*boop*')
+    feel(c, 'happy', 40)
+    feel(f, 'happy', 40)
+    c.blush = 50
+    f.blush = 50
+    hearts(sim, c, 3)
+    hearts(sim, f, 3)
+  }
+  if (e === 34) talk(f, pick(['Hehe~', 'You goof. ♥', 'Aww!']))
+  return e >= 56
 }
 
 /** One frame of the activity; true once it's over. */
@@ -1127,6 +1211,10 @@ const play = (sim: Sim, p: Props, s: Surf, sc: Scene, c: Actor, f: Actor): boole
       if (t === 96) talk(c, 'Phew, what a party!')
       return t >= 116
     }
+
+    // --- Clawd and Clawdette ---
+    case 'flirt':
+      return flirt(sim, sc, c, f, t)
 
     // --- leapfrog ---
     case 'leapfrog': {
@@ -1361,6 +1449,7 @@ const tickActor = (sim: Sim, a: Actor, s: Surf, isClawd: boolean) => {
     if (next) talk(a, next)
   }
   if (a.faceT > 0 && --a.faceT === 0) a.face = 'normal'
+  if ((a.blush ?? 0) > 0) a.blush = (a.blush ?? 0) - 1
   if (a.poseT > 0 && --a.poseT === 0 && a.pose !== 'dangle') a.pose = 'stand'
   if (a.armsT > 0 && --a.armsT === 0) a.arms = 'down'
   if (a.blink > 0) a.blink--
@@ -1794,6 +1883,11 @@ const draw = (sim: Sim, p: Props, s: Surf): RenderElement => {
     } else if (showEyes) {
       glyph(left + e1, top, g1, EYE, col)
       glyph(left + e2, top, g2, EYE, col)
+    }
+    // Pink cheeks, just under the eyes' outer edges.
+    if ((a.blush ?? 0) > 0) {
+      glyph(left + 2, top, '▄', BLUSH, col)
+      glyph(left + 9, top, '▄', BLUSH, col)
     }
     // Arms row.
     const armsUp = a.arms === 'up' || (a.arms === 'wave' && sim.tick % 6 < 3)

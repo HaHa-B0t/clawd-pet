@@ -214,3 +214,10 @@ test('theme ids read as weather', () => {
   expect(weatherOf('teletext-clouds')).toBe('cloud')
   expect(weatherOf('blueprint')).toBe('code')
 })
+
+test('/clawd date sends for Clawdette', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await clawd($, 'date')
+  expect((await yardProps($))?.cmd).toBe('flirt')
+})

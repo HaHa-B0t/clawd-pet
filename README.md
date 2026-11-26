@@ -10,13 +10,14 @@ Clawd, the Claude Code mascot, lives in a small strip just above your prompt and
 - Cheers when Claude finishes a reply and perks up when you send one.
 - Notices when you switch sessions: "Oooooo, different session! :O"
 - Has friends over every so often to sword fight, jam on guitar, sing karaoke (original lyrics), play tag or catch, dance or play leapfrog.
+- Sometimes Clawdette drops by and the two of them flirt: nerdy pickup lines, blushing, hearts and a boop (`/clawd flirt`).
 - Click him for hearts, drag him around, or move the pointer back and forth over him to pet him.
 - Shares Claude Code tips now and then. When Claude Code updates, he announces the new version once and shares what it added, read from the changelog Claude Code keeps on your computer (`~/.claude/cache/changelog.md`). No model calls, so tips use none of your usage.
 
 ## Commands
 
 - `/clawd on` | `off` | `nap`
-- `/clawd friend`, or a game by name: `sword`, `jam`, `karaoke`, `tag`, `catch`, `dance`, `leapfrog`
+- `/clawd friend`, or a game by name: `sword`, `jam`, `karaoke`, `tag`, `catch`, `dance`, `leapfrog`, `flirt`
 - `/clawd dig` | `steal` | `snowman` | `hi`
 - `/clawd tip`: a tip right now. `/clawd tips off` keeps tips out of his chatter (`on` brings them back).
 - `/clawd name <name>`: what he calls you. `/clawd name auto` goes back to your account name.
