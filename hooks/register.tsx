@@ -1,0 +1,363 @@
+import { atom, read, update } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
+
+import type { Letter, News, Order, PetMode, Ping, Tip, Weather, WeatherNow } from '../types'
+import type { Props } from './clawd'
+import { chunks, EVERGREEN, ownTips, releasesOf } from './tips'
+
+// Whether Clawd is out, hidden, or asleep. Kept across sessions in $.store.
+const mode = atom({ plugin: 'clawd-pet', key: 'mode' } as const, 'on' as PetMode)
+// One letter from the prompt, for Clawd to "borrow". Only the letter is kept.
+const letter = atom({ plugin: 'clawd-pet', key: 'letter' } as const, { ch: '', n: 0 } as Letter, { shape: 'letter-2' })
+// What Clawd calls the person.
+const name = atom({ plugin: 'clawd-pet', key: 'name' } as const, '')
+// The theme behind the chat, read as weather.
+const weather = atom({ plugin: 'clawd-pet', key: 'weather' } as const, { w: 'none', n: 0 } as WeatherNow, { shape: 'weather-1' })
+// A prompt sent or a turn done, so Clawd can react.
+const event = atom({ plugin: 'clawd-pet', key: 'event' } as const, { kind: '', n: 0 } as Ping, { shape: 'event-1' })
+// The last /clawd command that asks him to do something.
+const cmd = atom({ plugin: 'clawd-pet', key: 'cmd' } as const, { kind: '', n: 0, at: 0 } as Order, { shape: 'cmd-2' })
+// Whether he already greeted this session. Session only: a new session greets again.
+const greeted = atom({ plugin: 'clawd-pet', key: 'greeted' } as const, false)
+// The tip he's sharing now, cut into bubble lines.
+const tip = atom({ plugin: 'clawd-pet', key: 'tip' } as const, { lines: [], n: 0 } as Tip, { shape: 'tip-1' })
+// A Claude Code version he hasn't announced yet.
+const news = atom({ plugin: 'clawd-pet', key: 'news' } as const, { version: '', said: true } as News, { shape: 'news-1' })
+
+// Tips still to share this session: the new version's first, then the rest shuffled.
+let deck: string[] = []
+let pool: string[] = [...EVERGREEN]
+
+const shuffle = <T,>(xs: T[]): T[] => {
+  const a = [...xs]
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[a[i], a[j]] = [a[j] as T, a[i] as T]
+  }
+  return a
+}
+
+const nextTip = (): string => {
+  if (deck.length === 0) deck = shuffle(pool)
+  return deck.shift() ?? ''
+}
+
+const homeDir = async ($: EngineInterface) => (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
+
+/** Reads the changelog and the person's own tips; finds a version not announced yet. */
+const loadTips = async ($: EngineInterface) => {
+  const home = await homeDir($).catch(() => undefined)
+  if (!home) return
+  const text = async (path: string) => {
+    const raw = await $.fs.read(path).catch(() => undefined)
+    return typeof raw === 'string' ? raw : ''
+  }
+  const releases = releasesOf(await text(`${home}/.claude/cache/changelog.md`))
+  const own = ownTips(await text(`${home}/.claude/clawd-tips.txt`))
+  pool = [...EVERGREEN, ...own, ...releases.flatMap(r => r.tips)]
+  deck = shuffle(pool)
+  const newest = releases[0]
+  if (!newest) return
+  const told = await $.store.get('tipsVersion').catch(() => undefined)
+  if (told !== newest.version) {
+    deck = [...shuffle(newest.tips), ...deck.filter(t => !newest.tips.includes(t))]
+    await update($, news, () => ({ version: newest.version, said: false }))
+  }
+}
+
+const tipsOn = async ($: EngineInterface) => (await $.store.get('tips').catch(() => undefined)) !== 'off'
+
+const handOut = async ($: EngineInterface) => {
+  const t = nextTip()
+  if (t) await update($, tip, v => ({ lines: chunks(t), n: v.n + 1 }))
+  return t
+}
+
+const MODES: readonly PetMode[] = ['on', 'off', 'nap']
+const ACTS = ['friend', 'sword', 'jam', 'karaoke', 'tag', 'catch', 'dance', 'leapfrog', 'dig', 'steal', 'snowman', 'hi'] as const
+const ALIASES: Record<string, (typeof ACTS)[number]> = { guitar: 'jam', play: 'friend', ball: 'catch', swords: 'sword', fight: 'sword', sing: 'karaoke', hello: 'hi', greet: 'hi' }
+
+const HELP = [
+  '/clawd on | off | nap',
+  '/clawd friend: a friend visits and they play something',
+  '/clawd sword | jam | karaoke | tag | catch | dance | leapfrog: a friend visits for that',
+  '/clawd dig | steal | snowman | hi',
+  '/clawd tip: a Claude Code tip now | /clawd tips on | off: tips in his chatter',
+  'Your own tips: ~/.claude/clawd-tips.txt, one per line',
+  '/clawd name <your name>: what Clawd calls you (/clawd name auto to go back to your account name)',
+].join('\n')
+
+const pickLetter = (text: string): string => {
+  const letters = text.match(/[A-Za-z]/g)
+  if (!letters || letters.length === 0) return ''
+  return letters[Math.floor(Math.random() * letters.length)] ?? ''
+}
+
+/** The theme's scene id (e.g. "snowdrift", "duck-pond-night") read as weather. */
+export const weatherOf = (scene: string): Weather => {
+  const s = scene.toLowerCase().slice(0, 4000)
+  if (/snow|frost|ice/.test(s)) return 'snow'
+  if (/aurora/.test(s)) return 'aurora'
+  if (/rain|storm/.test(s)) return 'rain'
+  if (/night|star|moon|braille/.test(s)) return 'night'
+  if (/ember|fire|lava/.test(s)) return 'ember'
+  if (/dune|sand|desert/.test(s)) return 'sand'
+  if (/reef|lagoon|water|tide|sea|ripple|koi|pond|honu|ocean|beach/.test(s)) return 'water'
+  if (/garden|beetle|flower|meadow/.test(s)) return 'garden'
+  if (/cloud|fog|mist|teletext/.test(s)) return 'cloud'
+  if (/dawn|sunrise/.test(s)) return 'dawn'
+  if (/dusk|sunset/.test(s)) return 'dusk'
+  return 'code'
+}
+
+const WEATHERS: readonly Weather[] = ['snow', 'rain', 'night', 'aurora', 'water', 'sand', 'ember', 'garden', 'cloud', 'dawn', 'dusk', 'code', 'none']
+
+const firstName = (full: string): string => full.trim().split(/\s+/)[0] ?? ''
+
+/** The person's first name: what they told Clawd, else their account's display name. */
+const findName = async ($: EngineInterface): Promise<string> => {
+  const saved = await $.store.get('name').catch(() => undefined)
+  if (typeof saved === 'string' && saved.trim()) return saved.trim().slice(0, 40)
+  try {
+    const home = (await $.env.get('USERPROFILE')) ?? (await $.env.get('HOME'))
+    if (home) {
+      const raw = await $.fs.read(`${home}/.claude.json`)
+      if (typeof raw === 'string') {
+        const account = (JSON.parse(raw) as { oauthAccount?: { displayName?: unknown } }).oauthAccount
+        if (typeof account?.displayName === 'string' && account.displayName.trim()) {
+          return firstName(account.displayName).slice(0, 40)
+        }
+      }
+    }
+  } catch {
+    // Not readable here: try the next way.
+  }
+  try {
+    const id = await $.session.identity()
+    const local = id.email?.split('@')[0]?.split(/[._-]/)[0]
+    if (local) return local.charAt(0).toUpperCase() + local.slice(1).toLowerCase()
+  } catch {
+    // No account: Clawd says "boss".
+  }
+  return ''
+}
+
+const noteWeather = async ($: EngineInterface, w: Weather) => {
+  const now = await read($, weather)
+  if (now.w === w) return
+  await update($, weather, v => ({ w, n: v.n + 1 }))
+  await $.store.set('weather', w)
+}
+
+const ping = ($: EngineInterface, kind: string) => update($, event, v => ({ kind, n: v.n + 1 }))
+
+// What the last drawing handed the yard, for answering a letter request.
+let lastProps: Props | null = null
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: 'clawd',
+      description: 'Clawd the pet: on, off, nap, friend, sword, jam, karaoke, tag, catch, dance, leapfrog, dig, steal, snowman, hi, tip, tips, name',
+      argumentHint: 'on|off|nap|friend|sword|jam|karaoke|...',
+    })
+    const saved = await $.store.get('mode').catch(() => undefined)
+    if (typeof saved === 'string' && MODES.includes(saved as PetMode)) {
+      await update($, mode, () => saved as PetMode)
+    }
+    const lastWeather = await $.store.get('weather').catch(() => undefined)
+    if (typeof lastWeather === 'string' && WEATHERS.includes(lastWeather as Weather)) {
+      // No reaction for this one: it's in the greeting.
+      await update($, weather, v => (v.w === 'none' ? { w: lastWeather as Weather, n: v.n } : v))
+    }
+    const found = await findName($)
+    if (found) await update($, name, () => found)
+    await loadTips($).catch(() => undefined)
+
+    return next(e)
+  })
+
+  on('command.run', { command: 'clawd' }, async ($, e) => {
+    const [first = '', ...rest] = e.args.trim().split(/\s+/)
+    const arg = first.toLowerCase()
+
+    if (arg === 'help' || arg === '?') return { text: HELP }
+
+    if (arg === 'name') {
+      const wanted = rest.join(' ').trim().slice(0, 40)
+      if (!wanted) return { text: `Clawd calls you ${(await read($, name)) || 'boss'}. /clawd name <name> to change it.` }
+      if (wanted.toLowerCase() === 'auto') {
+        await $.store.set('name', '')
+        const found = await findName($)
+        await update($, name, () => found)
+        return { text: `Clawd will call you ${found || 'boss'}.` }
+      }
+      await $.store.set('name', wanted)
+      await update($, name, () => wanted)
+      return { text: `Clawd will call you ${wanted}.` }
+    }
+
+    if (arg === 'tips') {
+      const want = (rest[0] ?? '').toLowerCase()
+      if (want === 'on' || want === 'off') {
+        await $.store.set('tips', want)
+        return { text: want === 'on' ? 'Clawd will share Claude Code tips now and then.' : 'No more tips in his chatter. /clawd tip still asks for one.' }
+      }
+      return { text: `Tips are ${(await tipsOn($)) ? 'on' : 'off'}. /clawd tips on | off` }
+    }
+
+    if (arg === 'tip' || arg === 'hint') {
+      if ((await read($, mode)) !== 'on') {
+        await update($, mode, () => 'on')
+        await $.store.set('mode', 'on')
+      }
+      const t = await handOut($)
+      return { text: t ? `Clawd: ${t}` : 'Clawd is out of tips.' }
+    }
+
+    const act = ALIASES[arg] ?? (ACTS as readonly string[]).find(a => a === arg)
+    if (act) {
+      if ((await read($, mode)) !== 'on') {
+        await update($, mode, () => 'on')
+        await $.store.set('mode', 'on')
+      }
+      await update($, cmd, v => ({ kind: act, n: v.n + 1, at: Date.now() }))
+      return { text: act === 'hi' ? 'Clawd says hi.' : `Clawd: ${act}!` }
+    }
+
+    const current = await read($, mode)
+    const wanted: PetMode = MODES.includes(arg as PetMode) ? (arg as PetMode) : current === 'off' ? 'on' : 'off'
+    await update($, mode, () => wanted)
+    await $.store.set('mode', wanted)
+    const text =
+      wanted === 'off'
+        ? 'Clawd went home. /clawd on brings him back.'
+        : wanted === 'nap'
+          ? 'Clawd is napping. /clawd on wakes him up.'
+          : 'Clawd is out to play. /clawd help lists what he can do.'
+    return { text }
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    if (!e.command && !e.isMeta) {
+      const ch = pickLetter(e.text)
+      await Promise.all([ch ? update($, letter, v => ({ ch, n: v.n + 1 })) : undefined, ping($, 'submit')]).catch(() => undefined)
+    }
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // Only the main conversation's turns: a cheer when it answered, nothing to cheer otherwise.
+  on('turn.complete', async ($, e, next) => {
+    const result = await next(e)
+    if (e.agentId === undefined) {
+      const kind = e.isAborted || e.reason === 'refusal' ? 'stopped' : 'done'
+      await ping($, kind).catch(() => undefined)
+    }
+    return result
+  }).catch(($, e, next) => next(e))
+
+  // Clawd watches the theme (theme-shuffle's, or anyone's) to know the weather.
+  // He only looks: the set goes on exactly as asked.
+  on('theme.set', async ($, e, next) => {
+    const result = await next(e)
+    // A set stands even when no window draws it yet (isDrawn false with a requestId).
+    const set = 'value' in result ? result.value : undefined
+    if (set && (set.isDrawn || set.requestId !== undefined)) {
+      const bd = e.backdrop
+      const scene = bd && 'scene' in bd && typeof bd.scene === 'string' ? bd.scene : undefined
+      await noteWeather($, scene === undefined ? 'code' : weatherOf(scene)).catch(() => undefined)
+    }
+    return result
+  }).catch(($, e, next) => next(e))
+
+  on('theme.clear', async ($, e, next) => {
+    const result = await next(e)
+    await noteWeather($, 'none').catch(() => undefined)
+    return result
+  }).catch(($, e, next) => next(e))
+
+  // The yard asks for a letter when Clawd goes to borrow one: from what's
+  // typed in the prompt right now, else from the last prompt sent. Read only.
+  on('ui.message', async ($, e, next) => {
+    const data = e.data as { want?: unknown; greeted?: unknown; newsSaid?: unknown } | null
+    if (data && typeof data === 'object' && data.greeted === true) {
+      await update($, greeted, () => true).catch(() => undefined)
+      return next(e)
+    }
+    if (data && typeof data === 'object' && data.newsSaid === true) {
+      const n = await read($, news)
+      if (n.version) await $.store.set('tipsVersion', n.version).catch(() => undefined)
+      await update($, news, v => ({ ...v, said: true })).catch(() => undefined)
+    }
+    if (data && typeof data === 'object' && data.want === 'tip') {
+      if (!(await tipsOn($)) && data.newsSaid !== true) return next(e)
+      await handOut($)
+      const [t, nw] = await Promise.all([read($, tip), read($, news)])
+      if (lastProps) return { props: { ...lastProps, tip: t.lines, tipN: t.n, news: nw.said ? '' : nw.version } }
+      return next(e)
+    }
+    if (data && typeof data === 'object' && data.want === 'letter') {
+      const box = await $.prompt.read().catch(() => ({ text: '' }))
+      const ch = pickLetter(box.text)
+      if (ch) {
+        await update($, letter, v => ({ ch, n: v.n + 1 }))
+        if (lastProps) return { props: { ...lastProps, letter: ch, letterN: lastProps.letterN + 1 } }
+      }
+    }
+    return next(e)
+  })
+
+  on('ui.render', { component: 'BesidePrompt' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
+    const current = await read($, mode)
+    const rows = Math.min(12, e.props.floatRows)
+    const cols = Math.min(240, e.props.floatColumns)
+    if (current === 'off' || rows < 6 || cols < 24) return next(e)
+
+    const [l, who, w, ev, order, g, t, nw, on_] = await Promise.all([
+      read($, letter),
+      read($, name),
+      read($, weather),
+      read($, event),
+      read($, cmd),
+      read($, greeted),
+      read($, tip),
+      read($, news),
+      tipsOn($),
+    ])
+    const now = new Date()
+    const props: Props = {
+      working: e.props.isWorking,
+      nap: current === 'nap',
+      name: who,
+      letter: l.ch || 'C',
+      letterN: l.n,
+      weather: w.w,
+      weatherN: w.n,
+      event: ev.kind,
+      eventN: ev.n,
+      cmd: order.kind,
+      cmdN: order.n,
+      cmdAge: order.at ? Math.max(0, Date.now() - order.at) : 1e9,
+      greeted: g,
+      tip: t.lines,
+      tipN: t.n,
+      tipsOn: on_,
+      news: nw.said ? '' : nw.version,
+      tz: now.getTimezoneOffset(),
+      hour: now.getHours(),
+    }
+    lastProps = props
+    const { Box, Client } = $.ui.resolve(e)
+
+    // A zero-width cell takes no room beside the prompt; the floating Box
+    // above it is Clawd's yard. Its blank parts show what is under them.
+    return (
+      <Box width={0}>
+        <Box position="absolute" anchor="above" right={0} width={cols} height={rows}>
+          <Client key="clawd" module="./clawd.ts" width="100%" height={rows} props={props} />
+        </Box>
+      </Box>
+    )
+  })
+}

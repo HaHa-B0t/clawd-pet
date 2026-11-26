@@ -1,0 +1,40 @@
+# Clawd pet
+
+Clawd, the Claude Code mascot, lives in a small strip just above your prompt and does pet things while you work. He never types in your prompt, never touches your files and never takes keyboard focus.
+
+## What he does
+
+- Walks around, hops onto messages, naps, digs a hole and climbs back out, and borrows a letter from your prompt before putting it back.
+- Greets you by first name (from your Claude account) and by time of day, once per session.
+- Dresses for the weather of your theme: a beanie and snowflakes for snowy themes, a nightcap for night, sunglasses for sand and ember, goggles for water. Works with any theme, including theme-shuffle.
+- Cheers when Claude finishes a reply and perks up when you send one.
+- Has friends over every so often to sword fight, jam on guitar, sing karaoke (original lyrics), play tag or catch, dance or play leapfrog.
+- Click him for hearts, drag him around, or move the pointer back and forth over him to pet him.
+- Shares Claude Code tips now and then. When Claude Code updates, he announces the new version once and shares what it added, read from the changelog Claude Code keeps on your computer (`~/.claude/cache/changelog.md`). No model calls, so tips use none of your usage.
+
+## Commands
+
+- `/clawd on` | `off` | `nap`
+- `/clawd friend`, or a game by name: `sword`, `jam`, `karaoke`, `tag`, `catch`, `dance`, `leapfrog`
+- `/clawd dig` | `steal` | `snowman` | `hi`
+- `/clawd tip`: a tip right now. `/clawd tips off` keeps tips out of his chatter (`on` brings them back).
+- `/clawd name <name>`: what he calls you. `/clawd name auto` goes back to your account name.
+- `/clawd help`
+
+## Your own tips
+
+Put tips in `~/.claude/clawd-tips.txt`, one per line (lines starting with `#` are skipped). He mixes them in from the next session.
+
+## Install
+
+In a Claude Code session, type:
+
+```
+/plugin install clawd-pet --marketplace HaHa-B0t/clawd-pet
+```
+
+Answer `y` to add the marketplace, pick a scope (user scope puts him in every project), then restart the Claude app. He draws in the desktop app's Code tab and in the terminal, on Claude Code 2.1.331 or later.
+
+## Develop
+
+`claude plugin validate .` and `claude plugin test .` from this folder. The sprite and animation are in `hooks/clawd.ts`, the hooks in `hooks/register.tsx`, the tips in `hooks/tips.ts`.
