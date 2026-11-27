@@ -776,6 +776,22 @@ const solo = (sim: Sim, p: Props, s: Surf) => {
  * pinned to the right, so a spot keeps its place on screen when x moves by the change.
  * Opening it over Clawd knocks him flying to the right.
  */
+/** Where the interface along the left edge of the yard ends (0 when there's none). */
+const leftWall = (s: Surf): number => {
+  let wall = 0
+  for (let grew = true; grew; ) {
+    grew = false
+    for (const b of s.beneath) {
+      const reach = Math.ceil(b.x + b.columns)
+      if (b.kind === 'interface' && b.x <= wall + 0.5 && b.rows >= s.rows - 1 && reach > wall) {
+        wall = reach
+        grew = true
+      }
+    }
+  }
+  return Math.min(wall, Math.max(0, s.columns - W))
+}
+
 const resized = (sim: Sim, s: Surf) => {
   const before = sim.cols ?? s.columns
   sim.cols = s.columns
@@ -793,8 +809,11 @@ const resized = (sim: Sim, s: Surf) => {
   // Opened over him (or its edge swung in within a body's width): whoosh, unless he's
   // busy with something he can't drop. A bit further off: a near miss.
   const safe = !sim.scene && !c.held && !sim.holding && sim.hole === null && !s.isMotionReduced
-  if (d >= 6 && c.x < W && safe) {
-    c.x = Math.max(0, c.x)
+  // The wall he can't walk into: the app's own panel along the left of his strip (on the
+  // desktop app it fills the first ~77 columns, and the sidebar pushes its edge 20 further in).
+  const wall = leftWall(s)
+  if (d >= 6 && c.x < wall + W && safe) {
+    c.x = Math.max(wall, c.x)
     c.y = Math.min(c.y, floorY(s))
     pose(c, 'stand', 0)
     hop(c, -1.4, rnd(1.4, 2), true)
@@ -803,7 +822,7 @@ const resized = (sim: Sim, s: Surf) => {
     talk(c, pick(['Whoa-oa-oa!', 'Oof!', 'Wheeeee!', 'Hey—!']))
     sim.act = 'knocked'
     sim.t = 40
-  } else if (d >= 6 && c.x < 3 * W && safe && idleish(sim) && !c.air) {
+  } else if (d >= 6 && c.x < wall + 3 * W && safe && idleish(sim) && !c.air) {
     // Near miss: a startled hop away from the edge.
     hop(c, -1, 0.8, true)
     feel(c, 'o', 16)
