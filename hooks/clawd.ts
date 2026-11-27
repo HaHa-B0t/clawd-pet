@@ -790,10 +790,11 @@ const resized = (sim: Sim, s: Surf) => {
     sim.scene.clawdX -= d
     sim.scene.friendX -= d
   }
-  // Opened over him: whoosh, unless he's busy with something he can't drop.
+  // Opened over him (or its edge swung in within a body's width): whoosh, unless he's
+  // busy with something he can't drop. A bit further off: a near miss.
   const safe = !sim.scene && !c.held && !sim.holding && sim.hole === null && !s.isMotionReduced
-  if (d >= 6 && c.x < 1 && safe) {
-    c.x = 0
+  if (d >= 6 && c.x < W && safe) {
+    c.x = Math.max(0, c.x)
     c.y = Math.min(c.y, floorY(s))
     pose(c, 'stand', 0)
     hop(c, -1.4, rnd(1.4, 2), true)
@@ -802,6 +803,12 @@ const resized = (sim: Sim, s: Surf) => {
     talk(c, pick(['Whoa-oa-oa!', 'Oof!', 'Wheeeee!', 'Hey—!']))
     sim.act = 'knocked'
     sim.t = 40
+  } else if (d >= 6 && c.x < 3 * W && safe && idleish(sim) && !c.air) {
+    // Near miss: a startled hop away from the edge.
+    hop(c, -1, 0.8, true)
+    feel(c, 'o', 16)
+    talk(c, pick(['Whoa, close one!', 'Yikes! That was close!', 'Hey, careful!']))
+    c.look = -1
   } else if (d <= -6 && !sim.scene && idleish(sim) && chance(0.4)) {
     talk(c, pick(['Ahh, room to stretch!', 'Ooh, more space!', 'Bye-bye, sidebar!']))
   }

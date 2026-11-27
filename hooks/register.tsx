@@ -344,7 +344,9 @@ export const register: Register = on => {
     if (e.surface !== 'terminal' && e.surface !== 'desktop') return next(e)
     const current = await read($, mode)
     const rows = Math.min(12, e.props.floatRows)
-    const cols = Math.min(240, e.props.floatColumns)
+    // The whole width of the chat, so its left edge is where the sidebar's edge lands
+    // (a cap here hid most of the sidebar's push). 400 only guards absurd widths.
+    const cols = Math.min(400, e.props.floatColumns)
     if (current === 'off' || rows < 6 || cols < 24) return next(e)
 
     const [l, who, w, ev, order, g, t, nw, on_, vis] = await Promise.all([
