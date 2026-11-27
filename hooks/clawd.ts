@@ -155,8 +155,9 @@ const DIRT = '#8a5a3b'
 const DIRT_DARK = '#6e4630'
 const HOLE = '#2a1d15'
 const SNOW = '#f2f5f8'
-const BUBBLE_BG = '#f4efe6'
-const BUBBLE_FG = '#1f1e1d'
+// Speech bubbles: white text on black (the user's pick).
+const BUBBLE_BG = '#000000'
+const BUBBLE_FG = '#ffffff'
 const GOLD = '#ffd166'
 const HEART = '#e25555'
 
