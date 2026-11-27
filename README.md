@@ -9,6 +9,7 @@ Clawd, the Claude Code mascot, lives in a small strip just above your prompt and
 - Dresses for the weather of your theme: a beanie and snowflakes for snowy themes, a nightcap for night, sunglasses for sand and ember, goggles for water. Works with any theme, including theme-shuffle.
 - Cheers when Claude finishes a reply and perks up when you send one.
 - Notices when you switch sessions: "Oooooo, different session! :O"
+- Gets knocked flying when the desktop app's sidebar opens on top of him, and has a few words about it.
 - Has friends over every so often to sword fight, jam on guitar, sing karaoke (original lyrics), play tag or catch, dance or play leapfrog.
 - Sometimes Clawdette drops by and the two of them flirt: nerdy pickup lines, blushing, hearts and a boop (`/clawd flirt`).
 - Click him for hearts, drag him around, or move the pointer back and forth over him to pet him.

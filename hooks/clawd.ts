@@ -91,7 +91,7 @@ type SoloAct =
   | 'idle' | 'walk' | 'hop' | 'look' | 'wave' | 'nap' | 'watch'
   | 'dig' | 'sink' | 'peek' | 'pop' | 'fill'
   | 'steal' | 'grab' | 'run' | 'hold' | 'return' | 'putback'
-  | 'snowman' | 'chase' | 'held'
+  | 'snowman' | 'chase' | 'held' | 'knocked'
 
 type Activity = 'sword' | 'jam' | 'karaoke' | 'tag' | 'catch' | 'dance' | 'leapfrog' | 'flirt'
 type Stage = 'arrive' | 'greet' | 'five' | 'play' | 'bye' | 'leave'
@@ -137,6 +137,8 @@ type Sim = {
   nextFriend: number
   nextChat: number
   lastLine: string
+  /** The yard's width last tick, to tell when the sidebar opened or closed. */
+  cols?: number
 }
 
 type State = { ref: { props: Props }; sim: Sim }
@@ -209,6 +211,14 @@ const ELSEWHERE = [
   'Wheee, teleported! Hi again, {name}!',
   'Oooh, I remember this one!',
   'New session, who dis? :O',
+] as const
+
+const SIDEBAR_HIT = [
+  'Hey! Watch where you swing that sidebar!',
+  "I'm okay! I'm okay!",
+  'Who put a wall there?!',
+  'Rude! I was standing there!',
+  'Ow... ten out of ten flight, though.',
 ] as const
 
 const ON_DONE = ['Done! Nice one.', 'Ship it!', 'Ta-da!', 'Another one done, {name}!'] as const
@@ -740,7 +750,70 @@ const solo = (sim: Sim, p: Props, s: Surf) => {
     case 'held':
       goIdle(sim, 10, 25)
       break
+
+    // Knocked flying by the sidebar: flat and dizzy for a moment, then a complaint.
+    case 'knocked':
+      if (sim.t === 40) {
+        pose(c, 'lie', 18)
+        feel(c, 'dizzy', 30)
+        spark(sim, c.x + 3, c.y - 1, '*', GOLD, 8)
+        spark(sim, c.x + 8, c.y - 1, '*', GOLD, 8)
+      }
+      if (sim.t === 20) {
+        pose(c, 'stand', 0)
+        feel(c, 'angry', 24)
+        talk(c, pick(SIDEBAR_HIT))
+        c.dir = -1
+        c.look = -1
+      }
+      if (--sim.t <= 0) goIdle(sim, 20, 40)
+      break
   }
+}
+
+/**
+ * The yard got narrower or wider in one go: the sidebar opened or closed. The yard is
+ * pinned to the right, so a spot keeps its place on screen when x moves by the change.
+ * Opening it over Clawd knocks him flying to the right.
+ */
+const resized = (sim: Sim, s: Surf) => {
+  const before = sim.cols ?? s.columns
+  sim.cols = s.columns
+  const d = before - s.columns
+  if (d === 0) return
+  const c = clawdOf(sim)
+  for (const a of sim.a) if (!a.held) a.x -= d
+  if (sim.hole !== null) sim.hole -= d
+  sim.pileX -= d
+  if (sim.snowman) sim.snowman.x -= d
+  if (sim.scene) {
+    sim.scene.clawdX -= d
+    sim.scene.friendX -= d
+  }
+  // Opened over him: whoosh, unless he's busy with something he can't drop.
+  const safe = !sim.scene && !c.held && !sim.holding && sim.hole === null && !s.isMotionReduced
+  if (d >= 6 && c.x < 1 && safe) {
+    c.x = 0
+    c.y = Math.min(c.y, floorY(s))
+    pose(c, 'stand', 0)
+    hop(c, -1.4, rnd(1.4, 2), true)
+    feel(c, 'o', 20)
+    arms(c, 'up', 16)
+    talk(c, pick(['Whoa-oa-oa!', 'Oof!', 'Wheeeee!', 'Hey—!']))
+    sim.act = 'knocked'
+    sim.t = 40
+  } else if (d <= -6 && !sim.scene && idleish(sim) && chance(0.4)) {
+    talk(c, pick(['Ahh, room to stretch!', 'Ooh, more space!', 'Bye-bye, sidebar!']))
+  }
+  // Whatever got squeezed past the edge (a friend, the snowman) comes back inside.
+  for (const a of sim.a) if (!a.free) a.x = clamp(a.x, 0, maxX(s))
+  if (sim.scene) {
+    sim.scene.clawdX = clamp(sim.scene.clawdX, 0, maxX(s))
+    sim.scene.friendX = clamp(sim.scene.friendX, 0, maxX(s))
+  }
+  if (sim.hole !== null && sim.hole < 0) sim.hole = 0
+  if (sim.pileX < 0) sim.pileX = 0
+  if (sim.snowman && sim.snowman.x < 0) sim.snowman = null
 }
 
 // ---- friends ---------------------------------------------------------------------
@@ -1525,6 +1598,7 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
     c.x = xs.length ? pick(xs) : 0
     c.y = floorY(s)
     sim.ready = true
+    sim.cols = s.columns
     sim.seen = { letterN: p.letterN, weatherN: p.weatherN, eventN: p.eventN, cmdN: p.cmdAge < 10000 ? p.cmdN - 1 : p.cmdN, tipN: p.tipN, visitN: p.visitN }
     sim.nextFriend = sim.tick + rint(1200, 3600)
     sim.nextChat = sim.tick + rint(1200, 2400)
@@ -1559,7 +1633,8 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
     // No wall clock here: no welcome back.
   }
 
-  // The window may have changed size.
+  // The window may have changed size (the sidebar opening can send him flying).
+  resized(sim, s)
   for (const a of sim.a) {
     if (!a.free) a.x = clamp(a.x, 0, maxX(s))
     if (a.y > floorY(s) + SH) a.y = floorY(s)
