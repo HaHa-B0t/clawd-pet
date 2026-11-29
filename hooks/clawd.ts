@@ -2075,6 +2075,10 @@ const still = (p: Props, s: Surf): RenderElement => {
   const c = clawdOf(sim)
   c.x = maxX(s)
   c.y = floorY(s)
+  // Dozing, and saying why, so a still Clawd doesn't look broken.
+  sim.act = 'nap'
+  c.pose = 'sit'
+  c.say = s.columns >= 60 ? 'Zzz… (Animation effects are off. /clawd motion on to wake me)' : 'Zzz… /clawd motion on'
   return draw(sim, p, s)
 }
 

@@ -42,3 +42,9 @@ Answer `y` to add the marketplace, pick a scope (user scope puts him in every pr
 ## Develop
 
 `claude plugin validate .` and `claude plugin test .` from this folder. The sprite and animation are in `hooks/clawd.ts`, the hooks in `hooks/register.tsx`, the tips in `hooks/tips.ts`.
+
+## If Clawd doesn't move
+
+- **Windows "Animation effects" is off** (Settings → Accessibility → Visual effects). Apps read that as a request for less motion, so Clawd dozes and says so. Turn Animation effects on, or type `/clawd motion on` to keep him moving anyway (remembered across sessions; `/clawd motion auto` undoes it). On a Mac the same comes from "Reduce motion" in Accessibility → Display.
+- **The Claude window isn't focused.** He rests while you're in another app and carries on when you come back.
+- **You just installed or updated him.** Restart the Claude app.
