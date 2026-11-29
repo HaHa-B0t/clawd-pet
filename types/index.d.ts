@@ -44,6 +44,8 @@ declare module 'claude-code' {
       news: Shaped<News>
       /** Counts the times he noticed he's in a different session than last time. */
       visit: number
+      /** /clawd motion on: move even when the system asks for less motion. */
+      motion: boolean
     }
   }
 }

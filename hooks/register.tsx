@@ -24,6 +24,9 @@ const tip = atom({ plugin: 'clawd-pet', key: 'tip' } as const, { lines: [], n: 0
 // A Claude Code version he hasn't announced yet.
 const news = atom({ plugin: 'clawd-pet', key: 'news' } as const, { version: '', said: true } as News, { shape: 'news-1' })
 
+// /clawd motion on: keep moving when the system asks for less motion. Kept in $.store.
+const motion = atom({ plugin: 'clawd-pet', key: 'motion' } as const, false)
+
 // Times he found himself in a different session than the last one he was in.
 const visit = atom({ plugin: 'clawd-pet', key: 'visit' } as const, 0)
 
@@ -112,6 +115,7 @@ const HELP = [
   '/clawd flirt: Clawdette drops by, and the two of them get a little sweet on each other',
   '/clawd dig | steal | snowman | hi',
   '/clawd tip: a Claude Code tip now | /clawd tips on | off: tips in his chatter',
+  '/clawd motion on: keep moving even when Windows Animation effects are off (auto: stand still then)',
   'Your own tips: ~/.claude/clawd-tips.txt, one per line',
   '/clawd name <your name>: what Clawd calls you (/clawd name auto to go back to your account name)',
 ].join('\n')
@@ -200,6 +204,7 @@ export const register: Register = on => {
       await update($, weather, v => (v.w === 'none' ? { w: lastWeather as Weather, n: v.n } : v))
     }
     const found = await findName($)
+    if ((await $.store.get('motion').catch(() => undefined)) === 'on') await update($, motion, () => true)
     if (found) await update($, name, () => found)
     await loadTips($).catch(() => undefined)
 
@@ -224,6 +229,21 @@ export const register: Register = on => {
       await $.store.set('name', wanted)
       await update($, name, () => wanted)
       return { text: `Clawd will call you ${wanted}.` }
+    }
+
+    if (arg === 'motion') {
+      const want = (rest[0] ?? '').toLowerCase()
+      if (want === 'on' || want === 'auto') {
+        await $.store.set('motion', want)
+        await update($, motion, () => want === 'on')
+        return {
+          text:
+            want === 'on'
+              ? 'Clawd keeps moving even when Windows asks apps for less motion.'
+              : 'Clawd stands still when your system asks for less motion (Windows: Animation effects off).',
+        }
+      }
+      return { text: `Motion is ${(await read($, motion)) ? 'on' : 'auto'}. /clawd motion on | auto` }
     }
 
     if (arg === 'tips') {
@@ -349,7 +369,7 @@ export const register: Register = on => {
     const cols = Math.min(400, e.props.floatColumns)
     if (current === 'off' || rows < 6 || cols < 24) return next(e)
 
-    const [l, who, w, ev, order, g, t, nw, on_, vis] = await Promise.all([
+    const [l, who, w, ev, order, g, t, nw, on_, vis, moving] = await Promise.all([
       read($, letter),
       read($, name),
       read($, weather),
@@ -360,6 +380,7 @@ export const register: Register = on => {
       read($, news),
       tipsOn($),
       read($, visit),
+      read($, motion),
     ])
     const now = new Date()
     const props: Props = {
@@ -381,6 +402,7 @@ export const register: Register = on => {
       tipsOn: on_,
       news: nw.said ? '' : nw.version,
       visitN: vis,
+      moveAnyway: moving,
       tz: now.getTimezoneOffset(),
       hour: now.getHours(),
     }

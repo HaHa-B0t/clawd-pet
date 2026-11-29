@@ -34,6 +34,8 @@ export type Props = {
   news: string
   /** Counts the times he turned up in a different session than last time. */
   visitN: number
+  /** /clawd motion on: keep moving even when the system asks for less motion. */
+  moveAnyway: boolean
 }
 
 type Face = 'normal' | 'happy' | 'closed' | 'angry' | 'dizzy' | 'o'
@@ -792,7 +794,7 @@ const leftWall = (s: Surf): number => {
   return Math.min(wall, Math.max(0, s.columns - W))
 }
 
-const resized = (sim: Sim, s: Surf) => {
+const resized = (sim: Sim, p: Props, s: Surf) => {
   const before = sim.cols ?? s.columns
   sim.cols = s.columns
   const d = before - s.columns
@@ -808,7 +810,7 @@ const resized = (sim: Sim, s: Surf) => {
   }
   // Opened over him (or its edge swung in within a body's width): whoosh, unless he's
   // busy with something he can't drop. A bit further off: a near miss.
-  const safe = !sim.scene && !c.held && !sim.holding && sim.hole === null && !s.isMotionReduced
+  const safe = !sim.scene && !c.held && !sim.holding && sim.hole === null && !calm(s, p)
   // The wall he can't walk into: the app's own panel along the left of his strip (on the
   // desktop app it fills the first ~77 columns, and the sidebar pushes its edge 20 further in).
   const wall = leftWall(s)
@@ -1660,7 +1662,7 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
   }
 
   // The window may have changed size (the sidebar opening can send him flying).
-  resized(sim, s)
+  resized(sim, p, s)
   for (const a of sim.a) {
     if (!a.free) a.x = clamp(a.x, 0, maxX(s))
     if (a.y > floorY(s) + SH) a.y = floorY(s)
@@ -2082,14 +2084,14 @@ const Clawd: ClientModule<Props, State> = (props, surface) => {
     st = { ref: { props }, sim: newSim() }
     surface.every(TICK, () => {
       const cur = surface.state
-      // Rest while nobody is looking, or when less motion is asked for.
-      if (!cur || !surface.isWindowFocused || surface.isMotionReduced) return
+      // Rest while nobody is looking, or when less motion is asked for (unless /clawd motion on).
+      if (!cur || !surface.isWindowFocused || calm(surface, cur.ref.props)) return
       if (surface.columns <= 0 || surface.rows <= 0) return
       surface.setState({ ref: cur.ref, sim: step(cur.sim, cur.ref.props, surface) })
     })
     surface.onPointer(ev => {
       const cur = surface.state
-      if (!cur || surface.isMotionReduced) return
+      if (!cur || calm(surface, cur.ref.props)) return
       const next = pointer(cur.sim, ev, cur.ref.props, surface)
       if (next !== cur.sim) surface.setState({ ref: cur.ref, sim: next })
     })
@@ -2097,8 +2099,11 @@ const Clawd: ClientModule<Props, State> = (props, surface) => {
   } else {
     st.ref.props = props
   }
-  if (surface.isMotionReduced) return still(props, surface)
+  if (calm(surface, props)) return still(props, surface)
   return draw(st.sim, props, surface)
 }
+
+/** Less motion asked for (Windows "Animation effects" off) and not overridden by /clawd motion on. */
+const calm = (surface: Surf, p: Props) => surface.isMotionReduced && !p.moveAnyway
 
 export default Clawd

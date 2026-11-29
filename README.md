@@ -20,6 +20,7 @@ Clawd, the Claude Code mascot, lives in a small strip just above your prompt and
 - `/clawd on` | `off` | `nap`
 - `/clawd friend`, or a game by name: `sword`, `jam`, `karaoke`, `tag`, `catch`, `dance`, `leapfrog`, `flirt`
 - `/clawd dig` | `steal` | `snowman` | `hi`
+- `/clawd motion on`: keep him moving when Windows "Animation effects" (reduced motion) is off. By default he stands still then. `/clawd motion auto` goes back to that.
 - `/clawd tip`: a tip right now. `/clawd tips off` keeps tips out of his chatter (`on` brings them back).
 - `/clawd name <name>`: what he calls you. `/clawd name auto` goes back to your account name.
 - `/clawd help`

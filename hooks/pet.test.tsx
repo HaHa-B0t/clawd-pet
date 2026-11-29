@@ -221,3 +221,14 @@ test('/clawd date sends for Clawdette', async ($, on) => {
   await clawd($, 'date')
   expect((await yardProps($))?.cmd).toBe('flirt')
 })
+
+test('/clawd motion on keeps him moving when less motion is asked for', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect((await yardProps($))?.moveAnyway).toBe(false)
+  const said = await clawd($, 'motion on')
+  expect(said.text).toContain('keeps moving')
+  expect((await yardProps($))?.moveAnyway).toBe(true)
+  await clawd($, 'motion auto')
+  expect((await yardProps($))?.moveAnyway).toBe(false)
+})
