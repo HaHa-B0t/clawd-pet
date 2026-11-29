@@ -38,7 +38,7 @@ export type Props = {
   moveAnyway: boolean
 }
 
-type Face = 'normal' | 'happy' | 'closed' | 'angry' | 'dizzy' | 'o'
+type Face = 'normal' | 'happy' | 'closed' | 'angry' | 'dizzy' | 'o' | 'shock'
 type Pose = 'stand' | 'sit' | 'squash' | 'lie' | 'dangle'
 type Arms = 'down' | 'wave' | 'up'
 type Item = 'sword' | 'guitar' | 'mic' | null
@@ -1489,8 +1489,7 @@ const react = (sim: Sim, p: Props, s: Surf) => {
     // Always, even mid-scene or asleep: a fright wakes anyone.
     if (p.event === 'shock' && !c.held) {
       if (sim.act === 'nap') goIdle(sim)
-      talk(c, '😮')
-      feel(c, 'o', 30)
+      feel(c, 'shock', 30)
       arms(c, 'up', 16)
       if (!c.air) {
         hop(c, -1.3, 0)
@@ -1850,6 +1849,7 @@ const EYES: Record<Face, [string, string]> = {
   angry: ['\\', '/'],
   dizzy: ['x', 'x'],
   o: ['o', 'o'],
+  shock: ['o', 'o'],
 }
 
 const draw = (sim: Sim, p: Props, s: Surf): RenderElement => {
@@ -2015,6 +2015,11 @@ const draw = (sim: Sim, p: Props, s: Surf): RenderElement => {
     } else cell(left, top + 1, W, col)
     // Lower body, then legs.
     if (!squash) cell(left + 2, top + 2, 8, col)
+    // Shocked: a big round O for a mouth, in the middle of his body.
+    if (face === 'shock') {
+      const mouthRow = squash ? top + 1 : top + 2
+      glyph(left + 5, mouthRow, 'O', EYE, col)
+    }
     if (!sit) {
       const legRow = squash ? top + 2 : top + 3
       const moving = a.goal !== null || a.air || a.pose === 'dangle'
