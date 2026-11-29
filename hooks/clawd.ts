@@ -1485,6 +1485,18 @@ const react = (sim: Sim, p: Props, s: Surf) => {
   }
   if (p.eventN !== sim.seen.eventN) {
     sim.seen.eventN = p.eventN
+    // A little Clawd just popped out of a star block in the backdrop: a big shocked face, arms up, a jump.
+    // Always, even mid-scene or asleep: a fright wakes anyone.
+    if (p.event === 'shock' && !c.held) {
+      if (sim.act === 'nap') goIdle(sim)
+      talk(c, '😮')
+      feel(c, 'o', 30)
+      arms(c, 'up', 16)
+      if (!c.air) {
+        hop(c, -1.3, 0)
+        sim.act = 'hop'
+      }
+    }
     if (!sim.scene && !p.nap) {
       if (p.event === 'submit' && chance(0.5)) {
         if (sim.act === 'nap') {

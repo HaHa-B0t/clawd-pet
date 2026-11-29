@@ -315,6 +315,10 @@ export const register: Register = on => {
       const bd = e.backdrop
       const scene = bd && 'scene' in bd && typeof bd.scene === 'string' ? bd.scene : undefined
       await noteWeather($, scene === undefined ? 'code' : weatherOf(scene)).catch(() => undefined)
+      // theme-shuffle's Pixel Meadow re-sets its backdrop with an id ending "-clawd" when a click on a star block
+      // pops a little Clawd out of it: this Clawd sees his double and gets a fright.
+      const id = bd && 'id' in bd && typeof bd.id === 'string' ? bd.id : ''
+      if (id.endsWith('-clawd')) await ping($, 'shock').catch(() => undefined)
     }
     return result
   }).catch(($, e, next) => next(e))
