@@ -1474,9 +1474,15 @@ const watchWalker = (sim: Sim, s: Surf) => {
   if (ms > MEADOW_WALK_MS + 300) {
     sim.watch = undefined
     c.look = 0
+    c.face = 'normal'
+    c.faceT = 0
     return
   }
+  // Still shocked, O mouth and all, the whole time the little Clawd is out; he stands still to stare.
+  feel(c, 'shock', 3)
+  if (!sim.scene && !c.air && !c.held) c.goal = null
   // The yard spans the chat, roughly the middle half of the window.
+  if (sim.watch.block < 0) return
   const me = 0.25 + 0.5 * ((c.x + W / 2) / Math.max(1, s.columns))
   const him = walkerAt(sim.watch.block, ms)
   c.look = Math.abs(him - me) < 0.03 ? 0 : him < me ? -1 : 1
@@ -1524,7 +1530,9 @@ const react = (sim: Sim, p: Props, s: Surf) => {
     // Always, even mid-scene or asleep: a fright wakes anyone.
     if ((p.event === 'shock' || p.event.startsWith('shock:')) && !c.held) {
       const block = Number(p.event.split(':')[1])
-      if (Number.isInteger(block) && block >= 0 && block < MEADOW_BLOCK_X.length) sim.watch = { block, start: sim.tick }
+      // Without a block number (an older theme-shuffle), he still stays shocked for the walk, just without aiming.
+      const known = Number.isInteger(block) && block >= 0 && block < MEADOW_BLOCK_X.length
+      sim.watch = { block: known ? block : -1, start: sim.tick }
       if (sim.act === 'nap') goIdle(sim)
       feel(c, 'shock', 30)
       arms(c, 'up', 16)
@@ -1738,7 +1746,6 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
   }
 
   for (const [i, a] of sim.a.entries()) tickActor(sim, a, s, i === 0)
-  watchWalker(sim, s)
 
   if (sim.scene) scene(sim, p, s)
   else {
@@ -1760,6 +1767,7 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
       if (p.tipsOn && !sim.askedTip && chance(0.35)) {
         sim.askedTip = sim.tick
         s.post({ want: 'tip' })
+        watchWalker(sim, s)
         return sim
       }
       const h = localHour(p)
@@ -1770,6 +1778,8 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
       talk(c, fill(line, p))
     }
   }
+  // Last, so nothing later in the frame turns his eyes away while he watches.
+  watchWalker(sim, s)
   return sim
 }
 
