@@ -141,6 +141,8 @@ type Sim = {
   lastLine: string
   /** The yard's width last tick, to tell when the sidebar opened or closed. */
   cols?: number
+  /** Watching the little Clawd from a Pixel Meadow star block walk off: which block, and the tick it popped out. */
+  watch?: { block: number; start: number }
 }
 
 type State = { ref: { props: Props }; sim: Sim }
@@ -1447,6 +1449,39 @@ const newSim = (): Sim => ({
   lastLine: '',
 })
 
+// Pixel Meadow's star blocks (left edge, in its 1600-wide scene) and its little Clawd's walk, copied from
+// theme-shuffle: he pops out for the first second, jumps down by 2 s, pauses, then walks off the side farther from
+// his block, gone at 10 s. Clawd's eyes follow him while he's out.
+const MEADOW_BLOCK_X = [120, 256, 392, 1110]
+const MEADOW_WALK_MS = 10000
+
+/** Where the little Clawd is across the window, 0 (left) to 1 (right), this far into his walk. */
+const walkerAt = (block: number, ms: number): number => {
+  const x0 = MEADOW_BLOCK_X[block] ?? 800
+  const dir = x0 + 32 < 800 ? 1 : -1
+  const end = dir > 0 ? 1640 : -110
+  const f = ms / MEADOW_WALK_MS
+  const x =
+    f < 0.1 ? x0 : f < 0.13 ? x0 + dir * 30 * ((f - 0.1) / 0.03) : f < 0.2 ? x0 + dir * (30 + 60 * ((f - 0.13) / 0.07)) : f < 0.23 ? x0 + dir * 90 : x0 + dir * 90 + (end - (x0 + dir * 90)) * ((f - 0.23) / 0.77)
+  return (x + 32) / 1600
+}
+
+/** While the little Clawd walks across the backdrop, Clawd turns his eyes toward him; once he's gone, back to normal. */
+const watchWalker = (sim: Sim, s: Surf) => {
+  if (!sim.watch) return
+  const c = clawdOf(sim)
+  const ms = (sim.tick - sim.watch.start) * TICK
+  if (ms > MEADOW_WALK_MS + 300) {
+    sim.watch = undefined
+    c.look = 0
+    return
+  }
+  // The yard spans the chat, roughly the middle half of the window.
+  const me = 0.25 + 0.5 * ((c.x + W / 2) / Math.max(1, s.columns))
+  const him = walkerAt(sim.watch.block, ms)
+  c.look = Math.abs(him - me) < 0.03 ? 0 : him < me ? -1 : 1
+}
+
 const idleish = (sim: Sim) => ['idle', 'walk', 'look', 'wave', 'watch', 'hop'].includes(sim.act)
 
 /** Reacts to what the hooks module saw: a command, a prompt, a theme. */
@@ -1487,7 +1522,9 @@ const react = (sim: Sim, p: Props, s: Surf) => {
     sim.seen.eventN = p.eventN
     // A little Clawd just popped out of a star block in the backdrop: a big shocked face, arms up, a jump.
     // Always, even mid-scene or asleep: a fright wakes anyone.
-    if (p.event === 'shock' && !c.held) {
+    if ((p.event === 'shock' || p.event.startsWith('shock:')) && !c.held) {
+      const block = Number(p.event.split(':')[1])
+      if (Number.isInteger(block) && block >= 0 && block < MEADOW_BLOCK_X.length) sim.watch = { block, start: sim.tick }
       if (sim.act === 'nap') goIdle(sim)
       feel(c, 'shock', 30)
       arms(c, 'up', 16)
@@ -1701,6 +1738,7 @@ const step = (prev: Sim, p: Props, s: Surf): Sim => {
   }
 
   for (const [i, a] of sim.a.entries()) tickActor(sim, a, s, i === 0)
+  watchWalker(sim, s)
 
   if (sim.scene) scene(sim, p, s)
   else {

@@ -318,7 +318,9 @@ export const register: Register = on => {
       // theme-shuffle's Pixel Meadow re-sets its backdrop with an id ending "-clawd" when a click on a star block
       // pops a little Clawd out of it: this Clawd sees his double and gets a fright.
       const id = bd && 'id' in bd && typeof bd.id === 'string' ? bd.id : ''
-      if (id.endsWith('-clawd')) await ping($, 'shock').catch(() => undefined)
+      // "-clawd-2" also says which star block (0-3), so his eyes can follow the little Clawd's walk from there.
+      const block = /-clawd(?:-(\d))?$/.exec(id)
+      if (block !== null) await ping($, block[1] === undefined ? 'shock' : `shock:${block[1]}`).catch(() => undefined)
     }
     return result
   }).catch(($, e, next) => next(e))
