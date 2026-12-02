@@ -25,7 +25,7 @@ export type Ping = { kind: string; n: number }
 /** A /clawd command; `at` is when it was sent (ms), so a yard that mounts later can tell a fresh one. */
 export type Order = { kind: string; n: number; at: number }
 /** A tip to share, already cut into bubble-sized lines; `n` counts tips handed out. */
-export type Tip = { lines: string[]; n: number }
+export type Tip = { lines: string[]; n: number; kind?: 'tip' | 'idea' }
 /** A Claude Code version Clawd hasn't announced yet ('' when there's none). */
 export type News = { version: string; said: boolean }
 

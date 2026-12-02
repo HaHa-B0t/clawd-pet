@@ -4,6 +4,7 @@ import type { Engine } from 'claude-code/testing'
 
 import { weatherOf } from './register'
 import { chunks, releasesOf } from './tips'
+import { lastExchange, nearLimit, parseIdeas } from './ideas'
 
 const CELL = {
   plugin: 'clawd-pet',
@@ -231,4 +232,60 @@ test('/clawd motion on keeps him moving when less motion is asked for', async ($
   expect((await yardProps($))?.moveAnyway).toBe(true)
   await clawd($, 'motion auto')
   expect((await yardProps($))?.moveAnyway).toBe(false)
+})
+
+test('ideas: the last exchange, the model lines read as questions, and the limit guard', () => {
+  const rows = [
+    { role: 'user' as const, text: 'How do I add a column?' },
+    { role: 'assistant' as const, text: 'Use ALTER TABLE.' },
+    { role: 'user' as const, text: '', toolResults: [{}] },
+  ]
+  expect(lastExchange(rows)).toEqual({ asked: 'How do I add a column?', answer: 'Use ALTER TABLE.' })
+  expect(lastExchange([{ role: 'user' as const, text: 'hi' }])).toBeUndefined()
+  expect(parseIdeas('Here are some:\n1. Can you add a default value?\n- What if the table is big?\n3) How do I undo it?\n4. Extra one?')).toEqual([
+    'Can you add a default value?',
+    'What if the table is big?',
+    'How do I undo it?',
+  ])
+  expect(nearLimit([{ kind: 'seven_day', percentUsed: 91 }])).toBe(true)
+  expect(nearLimit([{ kind: 'five_hour', percentUsed: 40 }, { kind: 'seven_day', percentUsed: 26 }])).toBe(false)
+})
+
+/** Stand-ins for the conversation, the usage limits and the model. */
+const withSession = (on: On, percentUsed: number, calls: { n: number }) => {
+  on('session.usage', () => ({ value: { startedAt: 0, context: {}, rateLimits: [{ kind: 'seven_day', percentUsed }] } as never }))
+  on('session.messages', () => ({
+    value: [
+      { role: 'user', text: 'Make Clawd walk across the meadow', toolUses: [] },
+      { role: 'assistant', text: 'Done: he jumps down and walks off the far side.', toolUses: [] },
+    ] as never,
+  }))
+  on('model.complete', () => {
+    calls.n++
+    return { value: { isAnswered: true, text: '1. Can he walk back too?\n2. What if I click twice?\n3. Can friends join him?', usage: {} } as never }
+  })
+}
+
+test('/clawd ideas suggests follow-up questions from the chat', async ($, on) => {
+  const calls = { n: 0 }
+  engine(on)
+  withSession(on, 26, calls)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const said = await clawd($, 'ideas')
+  expect(calls.n).toBe(1)
+  expect(said.text).toContain('1. Can he walk back too?')
+  const props = await yardProps($)
+  expect(props?.tipKind).toBe('idea')
+  expect((props?.tip as string[])[0]).toContain('You could ask')
+  expect((props?.tip as string[]).join(' ')).toContain('→ Can friends join him?')
+})
+
+test('/clawd ideas makes no model call near a usage limit', async ($, on) => {
+  const calls = { n: 0 }
+  engine(on)
+  withSession(on, 95, calls)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const said = await clawd($, 'ideas')
+  expect(calls.n).toBe(0)
+  expect(said.text).toContain('close to a usage limit')
 })

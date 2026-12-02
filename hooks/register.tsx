@@ -4,6 +4,7 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Letter, News, Order, PetMode, Ping, Tip, Weather, WeatherNow } from '../types'
 import type { Props } from './clawd'
 import { chunks, EVERGREEN, ownTips, releasesOf } from './tips'
+import { lastExchange, nearLimit, parseIdeas, promptFor, type Row, SYSTEM } from './ideas'
 
 // Whether Clawd is out, hidden, or asleep. Kept across sessions in $.store.
 const mode = atom({ plugin: 'clawd-pet', key: 'mode' } as const, 'on' as PetMode)
@@ -87,8 +88,61 @@ const tipsOn = async ($: EngineInterface) => (await $.store.get('tips').catch(()
 
 const handOut = async ($: EngineInterface) => {
   const t = nextTip()
-  if (t) await update($, tip, v => ({ lines: chunks(t), n: v.n + 1 }))
+  if (t) await update($, tip, v => ({ lines: chunks(t), n: v.n + 1, kind: 'tip' as const }))
   return t
+}
+
+// ---- follow-up question ideas ----------------------------------------------------------------
+// After a reply, now and then, Clawd suggests follow-up questions. One small Haiku call on the last
+// question and answer (no tools, no history). Never near a plan limit, so it can't run into extra usage.
+
+const IDEAS_EVERY_MS = 10 * 60 * 1000
+let lastIdeasAt = 0
+let ideasBusy = false
+
+const ideasOn = async ($: EngineInterface) => (await $.store.get('ideas').catch(() => undefined)) !== 'off'
+
+/** Why there are no ideas now, or the ideas. */
+const makeIdeas = async ($: EngineInterface): Promise<string[] | string> => {
+  try {
+    const usage = await $.session.usage()
+    if (nearLimit(usage.rateLimits)) return "You're close to a usage limit, so I'm saving it for you."
+  } catch {
+    return "I can't see your usage limits right now, so I'm skipping it to be safe."
+  }
+  const rows = (await $.session.messages({ last: 30 }).catch(() => [])) as readonly Row[]
+  const x = lastExchange(rows)
+  if (!x) return 'Ask me again after a question and an answer.'
+  const r = await $.model.complete({ model: 'haiku', system: SYSTEM, prompt: promptFor(x), effort: 'low', maxTokens: 300, timeoutMs: 20000 })
+  if (!r.isAnswered) return "Hmm, my idea machine didn't answer. Try again in a bit."
+  const ideas = parseIdeas(r.text)
+  return ideas.length ? ideas : "I couldn't think of good ones this time."
+}
+
+/** Hands Clawd the ideas to say: an opener, then each question (cut to bubble size). */
+const sayIdeas = async ($: EngineInterface, ideas: readonly string[]) => {
+  const who = (await read($, name)) || 'boss'
+  const lines = [`Psst, ${who}! You could ask:`, ...ideas.flatMap(q => chunks(`→ ${q}`))]
+  await update($, tip, v => ({ lines, n: v.n + 1, kind: 'idea' as const }))
+}
+
+/** Now and then after a reply: ideas in his bubble. Runs on its own, so the turn never waits for it. */
+const maybeIdeas = ($: EngineInterface) => {
+  const now = Date.now()
+  if (ideasBusy || now - lastIdeasAt < IDEAS_EVERY_MS) return
+  ideasBusy = true
+  lastIdeasAt = now
+  void (async () => {
+    try {
+      if ((await read($, mode)) !== 'on' || !(await ideasOn($))) return
+      const ideas = await makeIdeas($)
+      if (typeof ideas !== 'string') await sayIdeas($, ideas)
+    } catch {
+      // Ideas are a nicety: never an error for the person.
+    } finally {
+      ideasBusy = false
+    }
+  })()
 }
 
 const MODES: readonly PetMode[] = ['on', 'off', 'nap']
@@ -115,6 +169,7 @@ const HELP = [
   '/clawd flirt: Clawdette drops by, and the two of them get a little sweet on each other',
   '/clawd dig | steal | snowman | hi',
   '/clawd tip: a Claude Code tip now | /clawd tips on | off: tips in his chatter',
+  '/clawd ideas: follow-up questions for this chat | /clawd ideas on | off: now and then after a reply (one small Haiku call; never near a usage limit)',
   '/clawd motion on: keep moving even when Windows Animation effects are off (auto: stand still then)',
   'Your own tips: ~/.claude/clawd-tips.txt, one per line',
   '/clawd name <your name>: what Clawd calls you (/clawd name auto to go back to your account name)',
@@ -246,6 +301,29 @@ export const register: Register = on => {
       return { text: `Motion is ${(await read($, motion)) ? 'on' : 'auto'}. /clawd motion on | auto` }
     }
 
+    if (arg === 'ideas' || arg === 'idea' || arg === 'next') {
+      const want = (rest[0] ?? '').toLowerCase()
+      if (want === 'on' || want === 'off') {
+        await $.store.set('ideas', want)
+        return {
+          text:
+            want === 'on'
+              ? 'Clawd will suggest follow-up questions now and then after a reply (at most every 10 minutes).'
+              : 'No more follow-up ideas on his own. /clawd ideas still asks for some.',
+          isTextDisplayOnly: true,
+        }
+      }
+      if ((await read($, mode)) !== 'on') {
+        await update($, mode, () => 'on')
+        await $.store.set('mode', 'on')
+      }
+      const ideas = await makeIdeas($).catch(() => "Hmm, that didn't work. Try again in a bit.")
+      if (typeof ideas === 'string') return { text: `Clawd: ${ideas}`, isTextDisplayOnly: true }
+      lastIdeasAt = Date.now()
+      await sayIdeas($, ideas)
+      return { text: `Clawd's follow-up ideas:\n${ideas.map((q, i) => `${i + 1}. ${q}`).join('\n')}`, isTextDisplayOnly: true }
+    }
+
     if (arg === 'tips') {
       const want = (rest[0] ?? '').toLowerCase()
       if (want === 'on' || want === 'off') {
@@ -301,6 +379,7 @@ export const register: Register = on => {
     if (e.agentId === undefined) {
       const kind = e.isAborted || e.reason === 'refusal' ? 'stopped' : 'done'
       await ping($, kind).catch(() => undefined)
+      if (kind === 'done') maybeIdeas($)
     }
     return result
   }).catch(($, e, next) => next(e))
@@ -352,7 +431,7 @@ export const register: Register = on => {
       if (!(await tipsOn($)) && data.newsSaid !== true) return next(e)
       await handOut($)
       const [t, nw] = await Promise.all([read($, tip), read($, news)])
-      if (lastProps) return { props: { ...lastProps, tip: t.lines, tipN: t.n, news: nw.said ? '' : nw.version } }
+      if (lastProps) return { props: { ...lastProps, tip: t.lines, tipN: t.n, tipKind: t.kind ?? 'tip', news: nw.said ? '' : nw.version } }
       return next(e)
     }
     if (data && typeof data === 'object' && data.want === 'letter') {
@@ -404,6 +483,7 @@ export const register: Register = on => {
       cmdAge: order.at ? Math.max(0, Date.now() - order.at) : 1e9,
       greeted: g,
       tip: t.lines,
+      tipKind: t.kind ?? 'tip',
       tipN: t.n,
       tipsOn: on_,
       news: nw.said ? '' : nw.version,

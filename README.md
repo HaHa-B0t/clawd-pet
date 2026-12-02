@@ -13,6 +13,7 @@ Clawd, the Claude Code mascot, lives in a small strip just above your prompt and
 - Has friends over every so often to sword fight, jam on guitar, sing karaoke (original lyrics), play tag or catch, dance or play leapfrog.
 - Sometimes Clawdette drops by and the two of them flirt: nerdy pickup lines, blushing, hearts and a boop (`/clawd flirt`).
 - Click him for hearts, drag him around, or move the pointer back and forth over him to pet him.
+- Suggests follow-up questions for your chat: now and then after a reply (at most every 10 minutes), or right away with `/clawd ideas`. One small Haiku call on your last question and its answer; it stops near your 5-hour or weekly limit so it never runs into extra usage. `/clawd ideas off` turns the automatic ones off.
 - Shares Claude Code tips now and then. When Claude Code updates, he announces the new version once and shares what it added, read from the changelog Claude Code keeps on your computer (`~/.claude/cache/changelog.md`). No model calls, so tips use none of your usage.
 
 ## Commands

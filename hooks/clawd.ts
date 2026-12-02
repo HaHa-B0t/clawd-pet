@@ -28,6 +28,8 @@ export type Props = {
   /** A Claude Code tip, cut into bubble lines; `tipN` counts tips handed out. */
   tip: string[]
   tipN: number
+  /** 'idea': follow-up questions (no "Tip!" in front). */
+  tipKind?: 'tip' | 'idea'
   /** Whether tips may come up in his chatter. */
   tipsOn: boolean
   /** A new Claude Code version to announce, or ''. */
@@ -1590,7 +1592,7 @@ const react = (sim: Sim, p: Props, s: Surf) => {
     const [first, ...more] = p.tip
     if (first) {
       if (sim.act === 'nap') goIdle(sim)
-      queue(c, sim.lastLine === 'news' ? first : `Tip! ${first}`)
+      queue(c, sim.lastLine === 'news' || p.tipKind === 'idea' ? first : `Tip! ${first}`)
       for (const l of more) queue(c, l)
       sim.lastLine = ''
       if (!c.air && idleish(sim)) arms(c, 'up', 12)
